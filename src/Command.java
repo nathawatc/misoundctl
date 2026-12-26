@@ -4,7 +4,7 @@ final class Command {
     static final int BANDS = 10;
     // Tested endpoints, not a claim about the DSP's hard limits.
     private static final BigDecimal LIMIT = new BigDecimal("12.01");
-    static final String USAGE = "usage: misoundctl status | get | set BAND GAIN | set G0 ... G9 | reset";
+    static final String USAGE = "usage: misoundctl status | enable | disable | get | set BAND GAIN | set G0 ... G9 | reset";
 
     final String name;
     final int first;
@@ -16,10 +16,16 @@ final class Command {
         this.gains = gains;
     }
 
+    boolean isSwitch() {
+        return name.equals("enable") || name.equals("disable");
+    }
+
     static Command parse(String[] args) {
         if (args.length == 1) {
             switch (args[0]) {
                 case "status":
+                case "enable":
+                case "disable":
                 case "get": return new Command(args[0], 0, new float[0]);
                 case "reset": return new Command("reset", 0, new float[BANDS]);
             }

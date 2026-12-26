@@ -3,6 +3,7 @@ import java.nio.charset.StandardCharsets;
 
 final class MiSound implements AutoCloseable {
     private static final int EQ_LEVEL = 2;
+    private static final int MISOUND_ENABLE = 25;
     private final Object effect;
     private final Method release;
     private final Method control;
@@ -12,18 +13,22 @@ final class MiSound implements AutoCloseable {
 
     MiSound(Class<?> type, Command command) throws ReflectiveOperationException {
         boolean status = command.name.equals("status");
-        boolean write = command.gains.length != 0;
+        boolean switching = command.isSwitch();
         // Resolve everything, especially release(), before acquiring a session-0 handle.
         release = type.getMethod("release");
-        control = status || write ? type.getMethod("hasControl") : null;
-        enabled = status ? type.getMethod("getEnabled") : null;
-        level = status ? null : type.getMethod("getLevel", int.class);
-        parameter = write ? type.getMethod("setParameter", int[].class, byte[].class) : null;
+        control = command.name.equals("get") ? null : type.getMethod("hasControl");
+        enabled = status || switching ? type.getMethod("getEnabled") : null;
+        level = status || switching ? null : type.getMethod("getLevel", int.class);
+        if (switching) {
+            parameter = type.getMethod("setParameter", int.class, int.class);
+        } else {
+            parameter = command.gains.length == 0 ? null : type.getMethod("setParameter", int[].class, byte[].class);
+        }
         if (!status) {
             String device = (String) Class.forName("android.os.Build").getField("DEVICE").get(null);
             String version = (String) Class.forName("android.os.Build$VERSION").getField("INCREMENTAL").get(null);
             if (!"stone".equals(device) || !"V816.0.12.0.ULUMIXM".equals(version)) {
-                throw new UnsupportedOperationException("unverified GEQ protocol on " + device + " " + version);
+                throw new UnsupportedOperationException("unverified MiSound protocol on " + device + " " + version);
             }
         }
         effect = type.getConstructor(int.class, int.class).newInstance(0, 0);
@@ -35,6 +40,13 @@ final class MiSound implements AutoCloseable {
 
     boolean enabled() throws ReflectiveOperationException {
         return (boolean) enabled.invoke(effect);
+    }
+
+    void setEnabled(boolean value) throws ReflectiveOperationException {
+        // Xiaomi's setEnabled also changes AudioFlinger's independent enabled flag.
+        checkStatus(
+            (int) parameter.invoke(effect, MISOUND_ENABLE, value ? 1 : 0)
+        );
     }
 
     float gain(int band) throws ReflectiveOperationException {
@@ -52,7 +64,10 @@ final class MiSound implements AutoCloseable {
     void write(int band, float gain) throws ReflectiveOperationException {
         // MiSound.setLevel omits the terminator; on stone, even 0.0 then read back as 0.08.
         byte[] data = (Float.toString(gain) + '\0').getBytes(StandardCharsets.US_ASCII);
-        int result = (int) parameter.invoke(effect, new int[]{EQ_LEVEL, band}, data);
+        checkStatus((int) parameter.invoke(effect, new int[]{EQ_LEVEL, band}, data));
+    }
+
+    private static void checkStatus(int result) {
         if (result != 0) throw new IllegalStateException("setParameter returned " + result);
     }
 

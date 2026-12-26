@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 case $#:${1:-} in
-	0: | 1:--write | 1:--manual) ;;
+	0: | 1:--switch | 1:--write | 1:--manual) ;;
 	*)
-		echo 'usage: test/device.sh [--write|--manual]' >&2
+		echo 'usage: test/device.sh [--switch|--write|--manual]' >&2
 		exit 2
 		;;
 esac
@@ -25,14 +25,14 @@ else
 fi
 ./build.sh
 tmp=$(mktemp -d)
-dirty=false
+restore=()
 cleanup() {
 	code=$?
 	trap - EXIT INT TERM
-	if $dirty; then
-		echo 'Restoring original gains...'
-		if ! ./misoundctl set "${original[@]}" || ! check "${original[*]}"; then
-			echo "RESTORE FAILED; check device, then retry: ./misoundctl set ${original[*]}" >&2
+	if ((${#restore[@]})); then
+		echo "Restoring: ./misoundctl ${restore[*]}"
+		if ! ./misoundctl "${restore[@]}" || ! check "$before"; then
+			echo "RESTORE FAILED; check device, then retry: ./misoundctl ${restore[*]}" >&2
 			code=1
 		fi
 	fi
@@ -65,7 +65,7 @@ check() {
 		return 1
 	}
 	state=$(observe) || return 1
-	diff -u <(printf '%s\nset %s\n%s\n' "$status" "$1" "$params") <(echo "$state")
+	diff -u <(printf '%s\nset %s\n%s\n' "${2:-$status}" "$1" "$params") <(echo "$state")
 }
 check "$before"
 echo "Read-only checks passed: $before"
@@ -76,11 +76,33 @@ echo "Read-only checks passed: $before"
 }
 standby=$(adb shell -T dumpsys media.audio_flinger)
 if [[ $standby != *'Standby: yes'* || $standby == *'Standby: no'* ]]; then
-	echo 'Pause all playback and retry: range test includes positive gain.' >&2
+	echo 'Pause all playback before changing audio settings and retry.' >&2
 	exit 1
 fi
+if [[ $1 == --switch ]]; then
+	case $status in
+		*'effectEnabled: true')
+			restore=(enable)
+			change=disable
+			target=false
+			;;
+		*'effectEnabled: false')
+			restore=(disable)
+			change=enable
+			target=true
+			;;
+		*)
+			echo 'Unknown effect state' >&2
+			exit 1
+			;;
+	esac
+	echo "Recovery command: ./misoundctl ${restore[*]}"
+	./misoundctl "$change"
+	check "$before" "${status% *} $target"
+	exit 0
+fi
 echo "Recovery command: ./misoundctl set $before"
-dirty=true
+restore=(set "${original[@]}")
 single=("${original[@]}")
 single[1]=-4.82
 [[ ${original[1]} != -4.82 ]] || single[1]=-4.83

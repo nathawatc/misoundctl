@@ -4,7 +4,8 @@ import java.nio.charset.StandardCharsets;
 
 public final class MiSound {
     public static float[] gains = new float[10];
-    public static int opened, closed, writes, reads;
+    public static int opened, closed, writes, reads, switches, switchResult;
+    public static boolean enabled, ignoreSwitch;
     public static int loseControlAt = -1, rejectAt = -1, mismatchAt = -1, throwAt = -1;
     public static boolean deny, failRelease, noReadback, collateral;
 
@@ -16,7 +17,14 @@ public final class MiSound {
     }
 
     public boolean hasControl() { return writes != loseControlAt; }
-    public boolean getEnabled() { return false; }
+    public boolean getEnabled() { return enabled; }
+
+    public int setParameter(int key, int value) {
+        assert key == 25 && (value == 0 || value == 1);
+        switches++;
+        if (!ignoreSwitch) enabled = value == 1;
+        return switchResult;
+    }
 
     public float getLevel(int band) {
         reads++;

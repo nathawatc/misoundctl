@@ -29,6 +29,20 @@ public final class MiSoundCtl {
                 if (status) {
                     stage = "status";
                     result = "hasControl: " + effect.hasControl() + "\neffectEnabled: " + effect.enabled();
+                } else if (command.isSwitch()) {
+                    boolean requested = command.name.equals("enable");
+                    stage = "read effect state";
+                    boolean actual = effect.enabled();
+                    if (actual != requested) {
+                        stage = command.name;
+                        if (!effect.hasControl()) throw new SecurityException("no effect control");
+                        attempted++;
+                        effect.setEnabled(requested);
+                        stage = "verify " + command.name;
+                        actual = effect.enabled();
+                        if (actual != requested) throw new IllegalStateException("effectEnabled: " + actual);
+                    }
+                    result = "effectEnabled: " + actual;
                 } else {
                     stage = "read GEQ";
                     float[] expected = effect.read();
@@ -62,6 +76,10 @@ public final class MiSoundCtl {
             String prefix = code == 3 ? "unsupported: " : "";
             err.println(prefix + stage + ": " + cause);
             for (Throwable suppressed : e.getSuppressed()) err.println("release MiSound: " + unwrap(suppressed));
+            if (attempted != 0 && command.isSwitch()) {
+                err.println("effect state may have changed; check status");
+                return 6;
+            }
             if (attempted != 0) {
                 err.println("attempted " + attempted + "/" + command.gains.length + " from band " + command.first
                         + "; individually verified " + verified + "; no rollback, check get");

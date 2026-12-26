@@ -18,8 +18,8 @@ public final class CliTest {
 
     public static void main(String[] args) {
         run(2);
-        for (String cmd : new String[]{"enable", "disable", "set", "GET"}) run(2, cmd);
-        for (String cmd : new String[]{"status", "get", "reset", "set"}) run(2, cmd, "1");
+        for (String cmd : new String[]{"on", "off", "set", "GET"}) run(2, cmd);
+        for (String cmd : new String[]{"status", "get", "reset", "set", "enable", "disable"}) run(2, cmd, "1");
         for (String band : new String[]{"-1", "10", "01", "2.5", "", "+1"}) run(2, "set", band, "0");
         for (String g : new String[]{"", " ", "-", "NaN", "Infinity", "-Infinity", "0x1p1", "1f", "2e2",
                 "1,2", " 0", "0.001", "12.010000001", "-12.02", "12.02"}) run(2, "set", "0", g);
@@ -29,6 +29,7 @@ public final class CliTest {
 
         Build.DEVICE = "unknown";
         run(3, "reset");
+        run(3, "enable");
         assert MiSound.opened == 0;
         Build.DEVICE = "stone";
         MiSound.deny = true;
@@ -39,8 +40,32 @@ public final class CliTest {
         assert MiSound.reads == 0 && MiSound.writes == 0;
         run(4, "reset");
         assert MiSound.writes == 0;
+        run(4, "enable");
+        assert MiSound.switches == 0;
         MiSound.loseControlAt = -1;
         MiSound.noReadback = true;
+        MiSound.gains[1] = -4.83f;
+        assert run(0, "enable").equals("effectEnabled: true");
+        assert run(0, "status").endsWith("effectEnabled: true");
+        run(0, "enable");
+        assert MiSound.switches == 1;
+        assert run(0, "disable").equals("effectEnabled: false");
+        run(0, "disable");
+        assert MiSound.switches == 2 && MiSound.gains[1] == -4.83f;
+        assert MiSound.reads == 0 && MiSound.writes == 0;
+        MiSound.ignoreSwitch = true;
+        assert run(6, "enable").contains("verify enable");
+        MiSound.ignoreSwitch = false;
+        MiSound.switchResult = -4;
+        String error = run(6, "enable");
+        assert error.contains("returned -4") &&
+            error.contains("check status") &&
+            !error.contains("band");
+        MiSound.switchResult = 0;
+        MiSound.failRelease = true;
+        assert run(6, "disable").contains("release failed");
+        MiSound.failRelease = false;
+        MiSound.gains[1] = 0;
         assert run(3, "get").contains("unsupported");
         run(3, "reset");
         assert MiSound.writes == 0;
@@ -82,6 +107,7 @@ public final class CliTest {
         MiSound.failRelease = false;
         run(0, "reset");
         assert Arrays.equals(MiSound.gains, new float[10]) && MiSound.writes == 10;
+        assert MiSound.switches == 5 && !MiSound.enabled;
         System.out.println("Host tests passed");
     }
 }

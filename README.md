@@ -1,8 +1,8 @@
 # misoundctl
 
-Configure Xiaomi’s native ten-band MiSound graphic equalizer from an authorized ADB shell. No root, APK, service, or replacement DSP. The command acquires an effect handle, reads or updates the existing effect, releases the handle and exits. It never switches the effect or EQ on or off.
+Configure Xiaomi’s native ten-band MiSound graphic equalizer from an authorized ADB shell. No root, APK, service, or replacement DSP.
 
-**Tested target:** POCO M5 (`stone`), Android 14 / HyperOS `V816.0.12.0.ULUMIXM`. `get`, `set` and `reset` require this device and build because the vendor parameter protocol is not a public Android contract. `status` can probe for the class independently. There is no compatibility claim for other builds. The CLI never calls the stock app; initialization with the app removed is still unverified.
+**Tested target:** POCO M5 (`stone`), Android 14 / HyperOS `V816.0.12.0.ULUMIXM`. `enable`, `disable`, `get`, `set` and `reset` require this device and build because the vendor parameter protocol is not a public Android contract. `status` can probe for the class independently. There is no compatibility claim for other builds. The CLI never calls the stock app; initialization with the app removed is still unverified.
 
 ## Run
 
@@ -26,14 +26,21 @@ effectEnabled: true
 `hasControl` describes **this command’s** session-0 handle while open, not permanent ownership. `effectEnabled` is Xiaomi’s `MiSound.getEnabled()` (parameter 25), not the graphic EQ switch, AudioFlinger’s generic enabled flag, or proof that the current output is processing audio. Even a read can temporarily compete for control.
 
 ```sh
+./misoundctl disable   # effectEnabled: false
+./misoundctl enable    # effectEnabled: true
+```
+
+`enable` and `disable` change **global MiSound**, not just the graphic EQ. They leave the curve alone. On this build, writing parameter 25 alone changed the HAL’s `MisoundEnable` without changing AudioFlinger’s separate flag, unlike Xiaomi’s `setEnabled(true)`. The CLI skips a write if already in the requested state. Otherwise it checks control, writes once, checks the native result and verifies `getEnabled()` before release. These commands never call `setMusic()` or write EQ gains. No other command switches MiSound on or off.
+
+```sh
 ./misoundctl set 1 -4.83
 ./misoundctl set 0 -4.83 0 0 1.03 -3.21 -6.09 -5.48 -2.94 -4.16
 ./misoundctl reset
 ```
 
-- Bands are **0–9** in native order. `get` prints one space-separated line of ten dB gains. Successful writes print the verified resulting curve in the same format. Save the line before making changes; pass those ten numbers to `set` to restore it.
+- Bands are **0–9** in native order. `get` prints one space-separated line of ten dB gains. Successful gain writes print the verified resulting curve in the same format. Save the line before making changes; pass those ten numbers to `set` to restore it.
 - Supply decimal gains from **−12.01 through +12.01 dB**, in **0.01 dB** steps. These are tested bounds and readback precision, not proven DSP limits. Extra trailing zeros are fine. No rounding, clamping, exponent notation, `NaN` or infinities. Positive gain can clip or cause abrupt volume changes; pause playback before large changes.
-- The CLI validates every argument before opening MiSound. Writes require readable gains and control before each band. It stops at the first error. A full curve and `reset` are **not atomic**; a failed band may already have changed. Check `get` before retrying. Concurrent clients or the stock UI can overwrite gains.
+- The CLI validates every argument before opening MiSound. Gain writes require readable gains and control before each band. It stops at the first error. A full curve and `reset` are **not atomic**; a failed band may already have changed. Check `get` before retrying. Concurrent clients or the stock UI can overwrite gains.
 - `reset` writes ten zeros only. No presets, private preferences, global settings, unrelated parameters, audio routing, or boot actions are modified by the CLI.
 
 | Exit | Meaning |
@@ -43,7 +50,7 @@ effectEnabled: true
 | 3 | Unsupported framework, method, build or readback |
 | 4 | Permission denied or no control before writing |
 | 5 | Other framework or cleanup failure before a write |
-| 6 | Failure after a write was attempted; diagnostics give attempted and individually verified counts |
+| 6 | Failure after a write was attempted; check `status` for the switch or `get` for gains |
 
 Transport, shell and `app_process` failures can return their own codes. Diagnostics go to stderr. The launcher streams the small DEX to a unique temporary directory on each run and removes it on shell exit. A disconnected device or hard kill can interrupt cleanup.
 
@@ -75,9 +82,10 @@ The reference build uses OpenJDK `27.0.1.1` (`javac --release 17`), Google D8 `8
 
 ### Opt-in hardware tests
 
-Run only on a device you control. Stop playback, prevent notifications or automatic playback, keep ADB connected and avoid other EQ clients. **The test temporarily applies +12.01 dB.** It checks for standby, prints a recovery command, refuses an unrestorable starting curve, and attempts to restore and re-read the original on exit. Keep the recovery command: loss of ADB, power, ownership or the host process can prevent restoration.
+Run only on a device you control. Stop playback, prevent notifications or automatic playback, keep ADB connected and avoid other EQ clients. **Only `--write` and `--manual` temporarily apply +12.01 dB.** `--switch` changes only the global switch. It checks for standby, prints a recovery command, refuses an unrestorable starting curve, and attempts to restore and re-read the original on exit. Keep the recovery command: loss of ADB, power, ownership or the host process can prevent restoration.
 
 ```sh
+./test/device.sh --switch  # invert MiSound, check gains and settings, restore and verify
 ./test/device.sh --write   # single, full curve, reset and fresh-process verification
 ./test/device.sh --manual  # also prompts for playback, output change/return and manual reboot
 ```
