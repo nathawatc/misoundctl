@@ -16,3 +16,4 @@ java -ea -cp "$classes" Observe > "$classes/snapshot"
 grep -qx 'getMusic: 0' "$classes/snapshot"
 grep -qx 'getMovie: unsupported' "$classes/snapshot"
 bash test/recovery.sh
+bash test/launcher.sh
