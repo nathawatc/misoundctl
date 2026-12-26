@@ -24,14 +24,30 @@ public final class CliTest {
 			" " +
 			err;
 		assert MiSound.opened == MiSound.closed;
+		String diagnostics = err.toString();
 		if (warning) {
-			assert err
+			String notice =
+				"Warning: unverified MiSound write protocol on " +
+				Build.DEVICE +
+				" " +
+				Build.VERSION.INCREMENTAL +
+				". Use at your own risk." +
+				System.lineSeparator();
+			assert diagnostics.startsWith(notice) : diagnostics;
+			diagnostics = diagnostics.substring(notice.length());
+		}
+		if (code == 0) {
+			assert diagnostics.isEmpty() : diagnostics;
+			return out.toString().trim();
+		}
+		assert !diagnostics.isBlank();
+		if (args.length == 1 && args[0].equals("status")) {
+			assert out
 				.toString()
-				.contains(Build.DEVICE + " " + Build.VERSION.INCREMENTAL);
-			assert err.toString().contains("Use at your own risk");
-		} else if (code == 0) assert err.size() == 0;
-		else assert err.size() > 0 && out.size() == 0 : out;
-		return (code == 0 ? out : err).toString().trim();
+				.trim()
+				.matches("framework: (available|unavailable)") : out;
+		} else assert out.size() == 0 : out;
+		return diagnostics.trim();
 	}
 
 	public static void main(String[] args) {
@@ -99,6 +115,7 @@ public final class CliTest {
 		assert MiSound.opened == 0;
 
 		MiSound.deny = true;
+		assert run(4, "status").contains("permission denied");
 		assert run(4, "eq", "get").contains("permission denied");
 		MiSound.deny = false;
 		MiSound.loseControlAt = 0;
