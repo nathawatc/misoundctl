@@ -58,20 +58,14 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 javac --release 17 -encoding UTF-8 -d "$tmp" src/Command.java test/Observe.java
 java -cp build/deps/r8lib.jar com.android.tools.r8.D8 --min-api 34 --output "$tmp" "$tmp"/*.class
-observe() {
-	# shellcheck disable=SC2016
-	adb shell -T 'set -e; dir=$(mktemp -d /data/local/tmp/misound-test.XXXXXXXX)
-        trap '\''rm -rf "$dir"'\'' EXIT
-        export ANDROID_DATA="$dir" CLASSPATH="$dir/classes.dex"
-        cat > "$CLASSPATH"; chmod 444 "$CLASSPATH"; app_process "$dir" Observe' < "$tmp/classes.dex"
-}
+source ./misoundctl
 status=$(./misoundctl status)
 echo "$status"
 read_curve() {
 	./misoundctl eq get | awk 'NR > 1 {print $3}' | paste -sd, -
 }
 before=$(read_curve)
-snapshot=$(observe)
+snapshot=$(run_dex "$tmp/classes.dex" Observe)
 params=$(sed -n '6,$p' <<< "$snapshot")
 check() {
 	local actual state expected=${2:-$status}
@@ -80,7 +74,7 @@ check() {
 		echo "Expected $1; got $actual" >&2
 		return 1
 	}
-	state=$(observe) || return 1
+	state=$(run_dex "$tmp/classes.dex" Observe) || return 1
 	diff -u <(printf '%s\n%s\n' "${expected/eqGains: $before/eqGains: $1}" "$params") <(echo "$state")
 }
 check "$before"

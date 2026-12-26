@@ -6,7 +6,10 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/test"
 cp device.sh "$tmp/test/"
+cp ../misoundctl "$tmp/"
 cd "$tmp"
+mkdir build
+echo MiSoundCtl > build/misoundctl.dex
 export PATH="$tmp:$PATH"
 cat > adb << 'SH'
 #!/usr/bin/env bash
@@ -23,28 +26,36 @@ case $* in
 			esac
 		fi
 		touch started ;;
-	*'app_process '*Observe*) ./misoundctl status; echo 'getMusic: 0' ;;
+	*'app_process '*)
+		mktemp() { command mktemp -d; }
+		export -f mktemp
+		exec bash -c "$3" ;;
 	*) exit 1 ;;
 esac
 SH
-cat > misoundctl << 'SH'
+cat > app_process << 'SH'
 #!/usr/bin/env bash
-case $* in
-	status) printf 'framework: available\nhasControl: true\neffectEnabled: true\nscenario: music\neqGains: %s\n' "$(cat curve)" ;;
-	'eq get') echo 'Band Ref Gain'; tr ',' '\n' < curve | awk '{print NR-1, 0, $1}' ;;
-	'eq set '*) echo "$3" > curve ;;
-	'eq reset') echo '0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0' > curve ;;
+[[ $(cat "$CLASSPATH") == "$2" ]] || exit 1
+main=$2
+shift 2
+case "$main $*" in
+	'MiSoundCtl status'|'Observe ')
+		printf 'framework: available\nhasControl: true\neffectEnabled: true\nscenario: music\neqGains: %s\n' "$(cat curve)"
+		if [[ $main == Observe ]]; then echo 'getMusic: 0'; fi ;;
+	'MiSoundCtl eq get') echo 'Band Ref Gain'; tr ',' '\n' < curve | awk '{print NR-1, 0, $1}' ;;
+	'MiSoundCtl eq set '*) echo "$3" > curve ;;
+	'MiSoundCtl eq reset') echo '0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0' > curve ;;
 	*) exit 1 ;;
 esac
 SH
 cat > java << 'SH'
 #!/usr/bin/env bash
 while [[ $1 != --output ]]; do shift || exit 1; done
-touch "$2/classes.dex"
+echo Observe > "$2/classes.dex"
 SH
 printf '#!/bin/sh\nexit 0\n' > build.sh
 cp build.sh javac
-chmod +x adb misoundctl java javac build.sh
+chmod +x adb app_process java javac build.sh
 before=-2.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
 echo "$before" > curve
 # EOF while the user is on the alternate output must leave that output alone.
