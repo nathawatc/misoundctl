@@ -95,6 +95,19 @@ public final class MiSoundCtl {
 				} else {
 					stage = "read GEQ";
 					float[] actual = effect.read();
+					if (command.gains.length != 0) {
+						try {
+							Command.parse(new String[] {
+								"eq",
+								"set",
+								csv(actual),
+							});
+						} catch (IllegalArgumentException e) {
+							throw new UnsupportedOperationException(
+								"cannot restore current EQ: " + e.getMessage()
+							);
+						}
+					}
 					for (float gain : command.gains) {
 						int band = verified;
 						stage = "control before band " + band;

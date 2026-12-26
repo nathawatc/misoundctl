@@ -92,6 +92,8 @@ EQ or scenario won’t turn MiSound on or off.
   in **0.01 dB** steps.
 - `eq reset` sets all ten gains to zero. It leaves the scenario unchanged. A
   flat curve is not the same as turning MiSound off.
+- Both commands refuse to overwrite a curve that `eq set` cannot restore.
+  You can still read it with `eq get`.
 
 ### Select a sound scenario
 

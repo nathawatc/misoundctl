@@ -174,6 +174,15 @@ public final class CliTest {
 		run(3, "eq", "reset");
 		assert MiSound.writes == 0;
 		MiSound.noReadback = false;
+		for (float gain : new float[] { 13f, 0.005f }) {
+			MiSound.gains[9] = gain;
+			assert run(0, "status").endsWith("," + gain);
+			assert run(3, "eq", "reset").contains("cannot restore current EQ");
+			assert MiSound.writes == 0 && MiSound.gains[9] == gain;
+			run(3, "eq", "set", "1,0,0,0,0,0,0,0,0,0");
+			assert MiSound.writes == 0;
+		}
+		MiSound.gains[9] = 0;
 		MiSound.gains[0] = Float.NaN;
 		run(3, "eq", "get");
 		MiSound.gains[0] = 0;
