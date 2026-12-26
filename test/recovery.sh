@@ -11,7 +11,7 @@ export PATH="$tmp:$PATH"
 cat > adb << 'SH'
 #!/usr/bin/env bash
 case $* in
-	get-serialno) echo test-phone ;;
+	get-serialno) echo 'test phone' ;;
 	*'id -u') echo 2000 ;;
 	*'pm list'*) ;;
 	*'dumpsys media.audio_flinger')
@@ -50,7 +50,9 @@ echo "$before" > curve
 # EOF while the user is on the alternate output must leave that output alone.
 if printf '\n\n' | bash test/device.sh --manual > log 2>&1; then exit 1; fi
 grep -q 'Gains on alternate route' log
-grep -q 'RESTORE DEFERRED' log
+printf -v recovery 'ANDROID_SERIAL=test\\ phone ./misoundctl eq set %q' "$before"
+grep -Fxq "Recovery command: $recovery" log
+grep -Fq "then run: $recovery" log
 [[ $(cat curve) != "$before" ]]
 for playback in active unknown; do
 	rm -f started

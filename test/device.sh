@@ -27,6 +27,13 @@ fi
 tmp=$(mktemp -d)
 restore=()
 route_confirmed=true
+prepare_restore() {
+	local args
+	printf -v args ' %q' "$@"
+	printf -v recovery 'ANDROID_SERIAL=%q ./misoundctl%s' "$serial" "$args"
+	echo "Recovery command: $recovery"
+	restore=("$@")
+}
 in_standby() {
 	local state
 	state=$(adb shell -T dumpsys media.audio_flinger) || return 1
@@ -37,10 +44,10 @@ cleanup() {
 	trap - EXIT INT TERM
 	if ((${#restore[@]})); then
 		if ! "$route_confirmed" || ! in_standby; then
-			echo "RESTORE DEFERRED; pause playback, return to the original output, then run: ./misoundctl ${restore[*]}" >&2
+			echo "RESTORE DEFERRED; pause playback, return to the original output, then run: $recovery" >&2
 			code=1
 		elif ! ./misoundctl "${restore[@]}" || ! check "$before"; then
-			echo "RESTORE FAILED; check device, then retry: ./misoundctl ${restore[*]}" >&2
+			echo "RESTORE FAILED; check device, then retry: $recovery" >&2
 			code=1
 		fi
 	fi
@@ -90,12 +97,12 @@ fi
 if [[ $1 == --switch ]]; then
 	case $status in
 		*'effectEnabled: true'*)
-			restore=(enable)
+			prepare_restore enable
 			change=disable
 			expected=${status/effectEnabled: true/effectEnabled: false}
 			;;
 		*'effectEnabled: false'*)
-			restore=(disable)
+			prepare_restore disable
 			change=enable
 			expected=${status/effectEnabled: false/effectEnabled: true}
 			;;
@@ -104,13 +111,12 @@ if [[ $1 == --switch ]]; then
 			exit 1
 			;;
 	esac
-	echo "Recovery command: ./misoundctl ${restore[*]}"
+
 	./misoundctl "$change"
 	check "$before" "$expected"
 	exit 0
 fi
-echo "Recovery command: ./misoundctl eq set $before"
-restore=(eq set "$before")
+prepare_restore eq set "$before"
 curve=-12.01,12.01,-6.09,0.01,-0.05,0.0,-2.2,0.03,0.08,-0.09
 ./misoundctl eq set "$curve"
 check "$curve"
