@@ -6,6 +6,7 @@ public final class Observe {
 	public static void main(String[] args) throws Exception {
 		Class<?> type = Class.forName("android.media.audiofx.MiSound");
 		Method release = type.getMethod("release");
+		Method level = type.getMethod("getLevel", int.class);
 		Object effect = type
 			.getConstructor(int.class, int.class)
 			.newInstance(0, 0);
@@ -21,10 +22,7 @@ public final class Observe {
 			System.out.println("scenario: " + Command.scenarioName(scenario));
 			String[] gains = new String[Command.BANDS];
 			for (int i = 0; i < gains.length; i++) {
-				gains[i] = type
-					.getMethod("getLevel", int.class)
-					.invoke(effect, i)
-					.toString();
+				gains[i] = level.invoke(effect, i).toString();
 			}
 			String curve = String.join(",", gains);
 			Command.parse(new String[] { "eq", "set", curve }); // Refuse an unrestorable baseline.
