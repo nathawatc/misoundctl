@@ -87,6 +87,9 @@ EQ or scenario won’t turn MiSound on or off.
 ./misoundctl eq reset
 ```
 
+- `eq get` shows the current gains in dB. The frequencies in `Ref (Hz)` are
+  labels from Xiaomi’s UI, not measured filter centers. They may differ from
+  the actual frequencies on your phone.
 - `eq set` takes **exactly ten comma-separated gains** in band order (0–9), with
   no spaces or trailing comma. Use decimal values from **−12.01 to +12.01 dB**
   in **0.01 dB** steps.
