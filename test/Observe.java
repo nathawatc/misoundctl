@@ -37,9 +37,13 @@ public final class Observe {
 				"getSoundIdEnable",
 				"getEarsCompensationOn",
 			}) {
-				System.out.println(
-					name + ": " + type.getMethod(name).invoke(effect)
-				);
+				try {
+					System.out.println(
+						name + ": " + type.getMethod(name).invoke(effect)
+					);
+				} catch (NoSuchMethodException missing) {
+					System.out.println(name + ": unsupported");
+				}
 			}
 		} finally {
 			release.invoke(effect);

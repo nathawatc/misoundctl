@@ -30,6 +30,10 @@ public final class MiSound {
 		return enabled;
 	}
 
+	public int getMusic() {
+		return 0;
+	}
+
 	public int getScenario() {
 		return scenario;
 	}
