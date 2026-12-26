@@ -9,5 +9,5 @@ java -cp "$classes" MiSoundCtl status > "$classes/out" 2> "$classes/err" || code
 test "$code" = 3
 grep -qx 'framework: unavailable' "$classes/out"
 grep -q 'unsupported:' "$classes/err"
-javac --release 17 -cp "$classes" -d "$classes" test/Build.java test/MiSound.java test/CliTest.java
+javac --release 17 -cp "$classes" -d "$classes" -sourcepath test test/CliTest.java
 java -ea -cp "$classes" CliTest
