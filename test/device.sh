@@ -26,12 +26,15 @@ fi
 ./build.sh
 tmp=$(mktemp -d)
 restore=()
+route_confirmed=true
 cleanup() {
 	code=$?
 	trap - EXIT INT TERM
 	if ((${#restore[@]})); then
-		echo "Restoring: ./misoundctl ${restore[*]}"
-		if ! ./misoundctl "${restore[@]}" || ! check "$before"; then
+		if ! "$route_confirmed"; then
+			echo "RESTORE DEFERRED; return to the original output, then run: ./misoundctl ${restore[*]}" >&2
+			code=1
+		elif ! ./misoundctl "${restore[@]}" || ! check "$before"; then
 			echo "RESTORE FAILED; check device, then retry: ./misoundctl ${restore[*]}" >&2
 			code=1
 		fi
@@ -113,17 +116,21 @@ if [[ $1 == --manual ]]; then
 	curve=-0.1,-4.83,-0.3,-0.4,-0.5,-0.6,-0.7,-0.8,-0.9,-1.0
 	./misoundctl eq set "$curve"
 	check "$curve"
-	for action in 'Restart playback at low volume, then pause' 'Change the audio output' 'Return to the original output' 'Reboot manually, unlock and reconnect ADB'; do
-		read -rp "$action. Press Enter when ready (Ctrl-C to stop and restore). "
-		if [[ $action == 'Change the audio output' ]]; then
-			# Headset and profile parameters can legitimately differ on another route.
-			routed=$(read_curve)
-			echo "Gains on alternate route: $routed"
-			continue
-		fi
-		check "$curve"
-		echo "Passed: $action"
-	done
+	read -rp 'Restart playback at low volume, pause, then press Enter. '
+	check "$curve"
+	# Cleanup must not apply the original curve to a different output.
+	route_confirmed=false
+	read -rp 'Change the audio output, then press Enter. '
+	routed=$(read_curve)
+	echo "Gains on alternate route: $routed"
+	read -rp 'Return to the original output. Press Enter to confirm. '
+	check "$curve"
+	route_confirmed=true
+	read -rp 'Press Enter before rebooting manually. '
+	route_confirmed=false
+	read -rp 'Reboot, unlock, reconnect ADB and confirm the original output with Enter. '
+	check "$curve"
+	route_confirmed=true
 	[[ $routed == "$curve" ]] || {
 		echo 'Gains differed on alternate route' >&2
 		exit 1

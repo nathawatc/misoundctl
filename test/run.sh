@@ -11,3 +11,4 @@ grep -qx 'framework: unavailable' "$classes/out"
 grep -q 'unsupported:' "$classes/err"
 javac --release 17 -cp "$classes" -d "$classes" -sourcepath test test/CliTest.java
 java -ea -cp "$classes" CliTest
+bash test/recovery.sh
