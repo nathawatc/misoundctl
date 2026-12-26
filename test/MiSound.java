@@ -29,6 +29,9 @@ public final class MiSound {
         if (!ignoreScenario) scenario = id;
     }
 
+    public int setEnabled(boolean value) { throw new AssertionError("use parameter 25"); }
+    public void setLevel(int band, float gain) { throw new AssertionError("use terminated EQ data"); }
+
     public int setParameter(int key, int value) {
         assert key == 25 && (value == 0 || value == 1);
         switches++;

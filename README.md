@@ -4,9 +4,13 @@ Configure Xiaomi's MiSound, adjust its EQ, and select a sound scenario over ADB.
 
 > [!NOTE]
 > Tested only on the **POCO M5** (`stone`) running Android 14 / HyperOS `V816.0.12.0.ULUMIXM`.
-> All commands except `status` require this exact device and build.
-> On other builds, `status` can probe for MiSound but reports the scenario
-> and EQ gains as `unsupported`.
+> Other HyperOS phones and firmware versions may expose different controls.
+
+> [!IMPORTANT]
+> **Use at your own risk.** On untested builds, `misoundctl` warns before
+> writing but allows changes when the required MiSound methods are available.
+> Vendor parameters can differ even when reads work. Pause playback and save
+> your current settings first. Writes can partially apply without rollback.
 
 ## Build from Source
 
@@ -55,6 +59,10 @@ effectEnabled: true
 scenario: music
 eqGains: 0.0,-4.83,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
 ```
+
+`status` checks the global switch, scenario, and EQ independently. If a getter
+is missing or returns unsupported data, only that field shows `unsupported`.
+The EQ requires a valid reading for all ten bands.
 
 `hasControl` applies only while that command is running.
 **Before making changes**, save the output of `status`.
@@ -122,7 +130,7 @@ and removes it when the shell exits.
 | --- | --- |
 | `0` | Success |
 | `2` | Invalid command or argument |
-| `3` | Unsupported framework, build, method, or readback |
+| `3` | Unsupported framework, method, or readback |
 | `4` | Permission denied or no control before writing |
 | `5` | Other framework or cleanup failure before a write |
 | `6` | A write was attempted and the command failed. Check `status` before retrying. |

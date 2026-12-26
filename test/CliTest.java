@@ -6,12 +6,19 @@ import java.util.Arrays;
 
 public final class CliTest {
     static String run(int expected, String... args) {
+        return run(expected, false, args);
+    }
+
+    static String run(int expected, boolean warning, String... args) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         ByteArrayOutputStream err = new ByteArrayOutputStream();
         int code = MiSoundCtl.run(args, new PrintStream(out), new PrintStream(err));
         assert code == expected : Arrays.toString(args) + ": " + code + " " + err;
         assert MiSound.opened == MiSound.closed;
-        if (code == 0) assert err.size() == 0;
+        if (warning) {
+            assert err.toString().contains(Build.DEVICE + " " + Build.VERSION.INCREMENTAL);
+            assert err.toString().contains("Use at your own risk");
+        } else if (code == 0) assert err.size() == 0;
         else assert err.size() > 0 && out.size() == 0 : out;
         return (code == 0 ? out : err).toString().trim();
     }
@@ -41,14 +48,6 @@ public final class CliTest {
         }
         assert MiSound.opened == 0;
 
-        Build.DEVICE = "unknown";
-        run(3, "eq", "reset");
-        run(3, "enable");
-        run(3, "scenario", "music");
-        assert MiSound.opened == 0;
-        assert run(0, "status").endsWith("scenario: unsupported\neqGains: unsupported");
-        assert MiSound.reads == 0;
-        Build.DEVICE = "stone";
         MiSound.deny = true;
         assert run(4, "eq", "get").contains("permission denied");
         MiSound.deny = false;
@@ -164,6 +163,42 @@ public final class CliTest {
         assert Arrays.equals(MiSound.gains, new float[10]) && MiSound.writes == 10;
         assert MiSound.switches == 5 && !MiSound.enabled;
         assert MiSound.scenario == 2;
+
+        Build.DEVICE = "unknown";
+        assert run(0, true, "enable").equals("effectEnabled: true");
+        assert run(0, true, "scenario", "music").equals("music");
+        run(0, true, "eq", "set", "0,0,0,0,0,0,0,0,0,-4.83");
+        String status = run(0, "status");
+        assert status.contains("scenario: music\neqGains: ") && status.endsWith(",-4.83");
+        assert run(0, "eq", "get").endsWith("-4.83");
+        assert run(0, "scenario").equals("music");
+        MiSound.scenario = 9;
+        assert run(0, "status").contains("scenario: unsupported\neqGains: 0.0,");
+        run(3, "scenario");
+        run(3, true, "scenario", "reset");
+        assert MiSound.scenario == 9;
+        MiSound.scenario = 0;
+        MiSound.gains = new float[7];
+        assert run(0, "status").endsWith("scenario: default\neqGains: unsupported");
+        run(3, "eq", "get");
+        run(3, true, "eq", "reset");
+        assert MiSound.writes == 0;
+        MiSound.gains = new float[10];
+        Build.DEVICE = "stone";
+        String version = Build.VERSION.INCREMENTAL;
+        Build.VERSION.INCREMENTAL = "updated";
+        MiSound.noReadback = true;
+        assert run(0, "status").endsWith("scenario: default\neqGains: unsupported");
+        MiSound.noReadback = false;
+        assert run(0, "status").contains("scenario: default\neqGains: 0.0,");
+        MiSound.loseControlAt = 0;
+        run(4, true, "disable");
+        assert MiSound.enabled;
+        MiSound.loseControlAt = -1;
+        assert run(0, true, "disable").equals("effectEnabled: false");
+        run(0, true, "eq", "reset");
+        assert MiSound.writes == 10;
+        Build.VERSION.INCREMENTAL = version;
         System.out.println("Host tests passed");
     }
 }

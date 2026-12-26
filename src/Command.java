@@ -12,7 +12,8 @@ final class Command {
     private static final List<String> SCENARIOS = Arrays.asList("default", "music", "movie", "vocal", "auto");
     static final String USAGE = "usage: misoundctl status | enable | disable"
             + "\n       misoundctl eq get | set G0,G1,...,G9 | reset"
-            + "\n       misoundctl scenario [reset|" + String.join("|", SCENARIOS) + "]";
+            + "\n       misoundctl scenario [reset|" + String.join("|", SCENARIOS) + "]"
+            + "\nOn untested builds, write at your own risk.";
 
     final String name;
     final Integer scenario;

@@ -2,6 +2,7 @@ import java.io.PrintStream;
 import java.lang.reflect.InvocationTargetException;
 import java.util.Locale;
 import java.util.StringJoiner;
+import java.util.concurrent.Callable;
 
 public final class MiSoundCtl {
     public static void main(String[] args) {
@@ -27,15 +28,16 @@ public final class MiSoundCtl {
             stage = "open MiSound";
             String result;
             try (MiSound effect = new MiSound(type, command)) {
+                if (effect.unverifiedBuild != null) {
+                    err.println("Warning: unverified MiSound write protocol on " + effect.unverifiedBuild
+                            + ". Use at your own risk.");
+                }
                 if (status) {
                     stage = "status";
-                    result = "hasControl: " + effect.hasControl() + "\neffectEnabled: " + effect.enabled();
-                    if (effect.supportedBuild) {
-                        result += "\nscenario: " + Command.scenarioName(effect.scenario())
-                                + "\neqGains: " + csv(effect.read());
-                    } else {
-                        result += "\nscenario: unsupported\neqGains: unsupported";
-                    }
+                    result = "hasControl: " + effect.hasControl()
+                            + "\neffectEnabled: " + probe(effect::enabled)
+                            + "\nscenario: " + probe(() -> Command.scenarioName(effect.scenario()))
+                            + "\neqGains: " + probe(() -> csv(effect.read()));
                 } else if (command.name.equals("scenario")) {
                     stage = "read scenario";
                     int actual = effect.scenario();
@@ -114,6 +116,15 @@ public final class MiSoundCtl {
                 return 6;
             }
             return code;
+        }
+    }
+
+    private static String probe(Callable<?> read) throws Exception {
+        try {
+            return read.call().toString();
+        } catch (Exception | LinkageError e) {
+            if (failureCode(unwrap(e)) == 3) return "unsupported";
+            throw e;
         }
     }
 

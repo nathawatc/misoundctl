@@ -1,10 +1,12 @@
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 
 final class MiSound implements AutoCloseable {
     private static final int EQ_LEVEL = 2;
     private static final int MISOUND_ENABLE = 25;
-    final boolean supportedBuild;
+    final String unverifiedBuild;
     private final Object effect;
     private final Method release;
     private final Method control;
@@ -16,28 +18,76 @@ final class MiSound implements AutoCloseable {
     MiSound(Class<?> type, Command command) throws ReflectiveOperationException {
         boolean status = command.name.equals("status");
         boolean switching = command.isSwitch();
-        String device = (String) Class.forName("android.os.Build").getField("DEVICE").get(null);
-        String version = (String) Class.forName("android.os.Build$VERSION").getField("INCREMENTAL").get(null);
-        supportedBuild = "stone".equals(device) && "V816.0.12.0.ULUMIXM".equals(version);
-        if (!status && !supportedBuild) {
-            throw new UnsupportedOperationException("unverified MiSound protocol on " + device + " " + version);
-        }
-        boolean details = status && supportedBuild;
         boolean gainWrite = command.gains.length != 0;
+        boolean writing = switching || gainWrite || command.scenario != null;
+        unverifiedBuild = writing ? unverifiedBuild() : null;
         // Resolve everything, especially release(), before acquiring a session-0 handle.
         release = type.getMethod("release");
-        control = status || switching || gainWrite || command.scenario != null ? type.getMethod("hasControl") : null;
-        enabled = status || switching ? type.getMethod("getEnabled") : null;
-        level = details || gainWrite || command.name.equals("get") ? type.getMethod("getLevel", int.class) : null;
-        scenario = details || command.name.equals("scenario") ? type.getMethod("getScenario") : null;
+        control = status || writing ? type.getMethod("hasControl") : null;
+        enabled = status || switching ? getter(type, status, "getEnabled", boolean.class) : null;
+        level = status || gainWrite || command.name.equals("get")
+                ? getter(type, status, "getLevel", float.class, int.class) : null;
+        scenario = status || command.name.equals("scenario") ? getter(type, status, "getScenario", int.class) : null;
         if (command.scenario != null) {
-            setter = type.getMethod("setScenario", int.class);
-        } else if (switching) {
-            setter = type.getMethod("setParameter", int.class, int.class);
+            setter = vendorMethod(type, "setScenario", int.class);
+        } else if (switching || gainWrite) {
+            // Generic AudioEffect.setParameter alone does not establish vendor support.
+            if (unverifiedBuild != null) {
+                if (switching) vendorMethod(type, "setEnabled", boolean.class);
+                else vendorMethod(type, "setLevel", int.class, float.class);
+            }
+            setter = switching ? type.getMethod("setParameter", int.class, int.class)
+                    : type.getMethod("setParameter", int[].class, byte[].class);
+            if (setter.getReturnType() != int.class || Modifier.isStatic(setter.getModifiers())) {
+                throw new NoSuchMethodException("incompatible setParameter");
+            }
         } else {
-            setter = gainWrite ? type.getMethod("setParameter", int[].class, byte[].class) : null;
+            setter = null;
         }
         effect = type.getConstructor(int.class, int.class).newInstance(0, 0);
+    }
+
+    private static String unverifiedBuild() throws ReflectiveOperationException {
+        String device = (String) Class.forName("android.os.Build").getField("DEVICE").get(null);
+        String version = (String) Class.forName("android.os.Build$VERSION").getField("INCREMENTAL").get(null);
+        if ("stone".equals(device) && "V816.0.12.0.ULUMIXM".equals(version)) return null;
+        return device + " " + version;
+    }
+
+    private static Method vendorMethod(Class<?> type, String name, Class<?>... args) throws NoSuchMethodException {
+        Method method = type.getMethod(name, args);
+        // AudioEffect.getEnabled() and setEnabled() refer to AudioFlinger's separate flag.
+        if (method.getDeclaringClass().getName().equals("android.media.audiofx.AudioEffect")
+                || Modifier.isStatic(method.getModifiers())) {
+            throw new NoSuchMethodException("not a MiSound instance method: " + name);
+        }
+        return method;
+    }
+
+    private static Method getter(Class<?> type, boolean optional, String name, Class<?> result, Class<?>... args)
+            throws NoSuchMethodException {
+        try {
+            Method method = vendorMethod(type, name, args);
+            if (method.getReturnType() != result) {
+                throw new NoSuchMethodException("incompatible MiSound getter: " + name);
+            }
+            return method;
+        } catch (NoSuchMethodException e) {
+            if (optional) return null;
+            throw e;
+        }
+    }
+
+    private Object query(Method getter, Object... args) throws ReflectiveOperationException {
+        if (getter == null) throw new UnsupportedOperationException("missing getter");
+        try {
+            return getter.invoke(effect, args);
+        } catch (InvocationTargetException e) {
+            if (e.getCause() instanceof IllegalArgumentException || e.getCause() instanceof IndexOutOfBoundsException) {
+                throw new UnsupportedOperationException(getter.getName() + " rejected the query", e.getCause());
+            }
+            throw e;
+        }
     }
 
     boolean hasControl() throws ReflectiveOperationException {
@@ -45,7 +95,7 @@ final class MiSound implements AutoCloseable {
     }
 
     boolean enabled() throws ReflectiveOperationException {
-        return (boolean) enabled.invoke(effect);
+        return (boolean) query(enabled);
     }
 
     void setEnabled(boolean value) throws ReflectiveOperationException {
@@ -56,7 +106,7 @@ final class MiSound implements AutoCloseable {
     }
 
     int scenario() throws ReflectiveOperationException {
-        return (int) scenario.invoke(effect);
+        return (int) query(scenario);
     }
 
     void setScenario(int id) throws ReflectiveOperationException {
@@ -64,7 +114,7 @@ final class MiSound implements AutoCloseable {
     }
 
     float gain(int band) throws ReflectiveOperationException {
-        float value = (float) level.invoke(effect, band);
+        float value = (float) query(level, band);
         if (!Float.isFinite(value)) throw new UnsupportedOperationException("invalid readback at band " + band);
         return value;
     }
