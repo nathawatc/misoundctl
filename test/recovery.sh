@@ -14,7 +14,15 @@ case $* in
 	get-serialno) echo test-phone ;;
 	*'id -u') echo 2000 ;;
 	*'pm list'*) ;;
-	*'dumpsys media.audio_flinger') echo 'Standby: yes' ;;
+	*'dumpsys media.audio_flinger')
+		echo 'Standby: yes'
+		if [[ -f started ]]; then
+			case $PLAYBACK in
+				active) echo 'Standby: no' ;;
+				unknown) exit 1 ;;
+			esac
+		fi
+		touch started ;;
 	*'app_process '*Observe*) ./misoundctl status; echo 'getMusic: 0' ;;
 	*) exit 1 ;;
 esac
@@ -44,3 +52,13 @@ if printf '\n\n' | bash test/device.sh --manual > log 2>&1; then exit 1; fi
 grep -q 'Gains on alternate route' log
 grep -q 'RESTORE DEFERRED' log
 [[ $(cat curve) != "$before" ]]
+for playback in active unknown; do
+	rm -f started
+	echo "$before" > curve
+	if PLAYBACK=$playback bash test/device.sh --manual < /dev/null > log 2>&1; then exit 1; fi
+	grep -q 'RESTORE DEFERRED' log
+	[[ $(cat curve) != "$before" ]]
+done
+echo "$before" > curve
+PLAYBACK=paused bash test/device.sh --write > log 2>&1
+[[ $(cat curve) == "$before" ]]

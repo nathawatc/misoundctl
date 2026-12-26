@@ -27,12 +27,17 @@ fi
 tmp=$(mktemp -d)
 restore=()
 route_confirmed=true
+in_standby() {
+	local state
+	state=$(adb shell -T dumpsys media.audio_flinger) || return 1
+	[[ $state == *'Standby: yes'* && $state != *'Standby: no'* ]]
+}
 cleanup() {
 	code=$?
 	trap - EXIT INT TERM
 	if ((${#restore[@]})); then
-		if ! "$route_confirmed"; then
-			echo "RESTORE DEFERRED; return to the original output, then run: ./misoundctl ${restore[*]}" >&2
+		if ! "$route_confirmed" || ! in_standby; then
+			echo "RESTORE DEFERRED; pause playback, return to the original output, then run: ./misoundctl ${restore[*]}" >&2
 			code=1
 		elif ! ./misoundctl "${restore[@]}" || ! check "$before"; then
 			echo "RESTORE FAILED; check device, then retry: ./misoundctl ${restore[*]}" >&2
@@ -78,8 +83,7 @@ echo "Read-only checks passed: $before"
 	echo 'No control' >&2
 	exit 1
 }
-standby=$(adb shell -T dumpsys media.audio_flinger)
-if [[ $standby != *'Standby: yes'* || $standby == *'Standby: no'* ]]; then
+if ! in_standby; then
 	echo 'Pause all playback before changing audio settings and retry.' >&2
 	exit 1
 fi
