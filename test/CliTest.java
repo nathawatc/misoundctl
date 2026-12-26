@@ -107,7 +107,11 @@ public final class CliTest {
 				"\nscenario: default\neqGains: 0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0"
 		);
 		assert MiSound.reads == 10 && MiSound.writes == 0;
-		run(4, "eq", "reset");
+		assert run(0, "eq", "reset").equals(
+			"0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0"
+		);
+		assert MiSound.writes == 0 && MiSound.reads == 20;
+		run(4, "eq", "set", "0,0,0,0,0,0,0,0,0,1");
 		assert MiSound.writes == 0;
 		run(4, "enable");
 		assert MiSound.switches == 0;
@@ -189,7 +193,9 @@ public final class CliTest {
 
 		String curve = run(0, "eq", "set", "0.5,1.2,1.44,-4.830,0,0,0,0,0,0");
 		assert curve.equals("0.5,1.2,1.44,-4.83,0.0,0.0,0.0,0.0,0.0,0.0");
-		assert MiSound.writes == 10 && MiSound.gains[3] == -4.83f;
+		assert MiSound.writes == 4 && MiSound.gains[3] == -4.83f;
+		assert run(0, "eq", "set", curve).equals(curve);
+		assert MiSound.writes == 0;
 		String[] rows = run(0, "eq", "get").split("\n");
 		assert rows.length == 11 && rows[0].equals("Band  Ref (Hz)  Gain (dB)");
 		int[] hz = { 141, 234, 469, 844, 1300, 2200, 3700, 5800, 9000, 13800 };
@@ -213,13 +219,14 @@ public final class CliTest {
 		MiSound.loseControlAt = -1;
 		MiSound.rejectAt = 3;
 		String rejected = run(6, "eq", "reset");
-		assert rejected.contains("returned -4") &&
-			rejected.contains("individually verified 3");
-		assert MiSound.writes == 4 && MiSound.gains[4] == 4;
+		assert rejected.contains("write band 3") &&
+			rejected.contains("returned -4") &&
+			rejected.contains("attempted 2/10; individually verified 1");
+		assert MiSound.writes == 2 && MiSound.gains[4] == 4;
 		MiSound.rejectAt = -1;
 		MiSound.mismatchAt = 4;
 		assert run(6, "eq", "reset").contains("requested 0.0, read 0.01");
-		assert MiSound.writes == 5;
+		assert MiSound.writes == 2;
 		MiSound.mismatchAt = -1;
 		MiSound.collateral = true;
 		assert run(6, "eq", "set", curve).contains("final GEQ verification");
@@ -235,7 +242,7 @@ public final class CliTest {
 		MiSound.failRelease = false;
 		run(0, "eq", "reset");
 		assert Arrays.equals(MiSound.gains, new float[10]) &&
-			MiSound.writes == 10;
+			MiSound.writes == 0;
 		assert MiSound.switches == 5 && !MiSound.enabled;
 		assert MiSound.scenario == 2;
 
@@ -279,7 +286,7 @@ public final class CliTest {
 		MiSound.loseControlAt = -1;
 		assert run(0, true, "disable").equals("effectEnabled: false");
 		run(0, true, "eq", "reset");
-		assert MiSound.writes == 10;
+		assert MiSound.writes == 0;
 		Build.VERSION.INCREMENTAL = version;
 		System.out.println("Host tests passed");
 	}

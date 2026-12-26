@@ -108,8 +108,9 @@ public final class MiSoundCtl {
 							);
 						}
 					}
-					for (float gain : command.gains) {
-						int band = verified;
+					for (int band = 0; band < command.gains.length; band++) {
+						float gain = command.gains[band];
+						if (actual[band] == gain) continue;
 						stage = "control before band " + band;
 						if (!effect.hasControl()) throw new SecurityException(
 							"no effect control"
@@ -121,7 +122,7 @@ public final class MiSoundCtl {
 						check(band, gain, effect.gain(band));
 						verified++;
 					}
-					if (attempted != 0) {
+					if (command.gains.length != 0) {
 						stage = "final GEQ verification";
 						actual = effect.read();
 						for (int i = 0; i < actual.length; i++) check(
