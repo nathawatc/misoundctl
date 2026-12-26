@@ -5,10 +5,10 @@ printf -v args ' %q' "$@"
 # The remote shell owns the temporary directory and expands its variables.
 # shellcheck disable=SC2016
 exec adb shell -T '
-    set -e
-    dir=$(mktemp -d /data/local/tmp/misoundctl.XXXXXXXX)
-    trap '\''rm -rf "$dir"'\'' EXIT
-    export ANDROID_DATA="$dir" CLASSPATH="$dir/classes.dex"
-    cat > "$CLASSPATH"
-    chmod 444 "$CLASSPATH"
-    app_process "$dir" MiSoundCtl'"$args" < "$(dirname "$(realpath "$0")")/build/misoundctl.dex"
+	set -e
+	dir=$(mktemp -d /data/local/tmp/misoundctl.XXXXXXXX)
+	trap '\''rm -rf "$dir"'\'' EXIT
+	export ANDROID_DATA="$dir" CLASSPATH="$dir/classes.dex"
+	cat > "$CLASSPATH"
+	chmod 444 "$CLASSPATH"
+	app_process "$dir" MiSoundCtl'"$args" < "$(dirname "$(realpath "$0")")/build/misoundctl.dex"
