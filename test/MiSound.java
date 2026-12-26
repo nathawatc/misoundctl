@@ -1,0 +1,45 @@
+package android.media.audiofx;
+
+import java.nio.charset.StandardCharsets;
+
+public final class MiSound {
+    public static float[] gains = new float[10];
+    public static int opened, closed, writes, reads;
+    public static int loseControlAt = -1, rejectAt = -1, mismatchAt = -1, throwAt = -1;
+    public static boolean deny, failRelease, noReadback, collateral;
+
+    public MiSound(int priority, int session) {
+        assert priority == 0 && session == 0;
+        if (deny) throw new SecurityException("permission denied");
+        opened++;
+        writes = reads = 0;
+    }
+
+    public boolean hasControl() { return writes != loseControlAt; }
+    public boolean getEnabled() { return false; }
+
+    public float getLevel(int band) {
+        reads++;
+        if (noReadback) throw new UnsupportedOperationException("no readback");
+        return gains[band];
+    }
+
+    public int setParameter(int[] key, byte[] data) {
+        assert key.length == 2 && key[0] == 2;
+        assert data[data.length - 1] == 0;
+        assert reads >= 10;
+        writes++;
+        int band = key[1];
+        if (band == rejectAt) return -4;
+        if (band == throwAt) throw new IllegalStateException("vendor failure");
+        float value = Float.parseFloat(new String(data, 0, data.length - 1, StandardCharsets.US_ASCII));
+        gains[band] = band == mismatchAt ? value + 0.01f : value;
+        if (collateral) gains[9] = 1;
+        return 0;
+    }
+
+    public void release() {
+        closed++;
+        if (failRelease) throw new IllegalStateException("release failed");
+    }
+}
