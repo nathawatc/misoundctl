@@ -10,14 +10,16 @@ public final class Observe {
             System.out.println("framework: available");
             System.out.println("hasControl: " + type.getMethod("hasControl").invoke(effect));
             System.out.println("effectEnabled: " + type.getMethod("getEnabled").invoke(effect));
-            String[] restore = new String[11];
-            restore[0] = "set";
-            for (int i = 0; i < 10; i++) {
-                restore[i + 1] = type.getMethod("getLevel", int.class).invoke(effect, i).toString();
+            int scenario = (int) type.getMethod("getScenario").invoke(effect);
+            System.out.println("scenario: " + Command.scenarioName(scenario));
+            String[] gains = new String[Command.BANDS];
+            for (int i = 0; i < gains.length; i++) {
+                gains[i] = type.getMethod("getLevel", int.class).invoke(effect, i).toString();
             }
-            Command.parse(restore); // Refuse a baseline the CLI could not restore.
-            System.out.println(String.join(" ", restore));
-            for (String name : new String[]{"getMusic", "getHeadsetType", "getScenario", "getMode",
+            String curve = String.join(",", gains);
+            Command.parse(new String[]{"eq", "set", curve}); // Refuse an unrestorable baseline.
+            System.out.println("eqGains: " + curve);
+            for (String name : new String[]{"getMusic", "getHeadsetType", "getMode",
                     "getMovie", "getSoundIdEnable", "getEarsCompensationOn"}) {
                 System.out.println(name + ": " + type.getMethod(name).invoke(effect));
             }

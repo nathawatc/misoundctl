@@ -4,32 +4,38 @@ import java.nio.charset.StandardCharsets;
 final class MiSound implements AutoCloseable {
     private static final int EQ_LEVEL = 2;
     private static final int MISOUND_ENABLE = 25;
+    final boolean supportedBuild;
     private final Object effect;
     private final Method release;
     private final Method control;
     private final Method enabled;
     private final Method level;
-    private final Method parameter;
+    private final Method scenario;
+    private final Method setter;
 
     MiSound(Class<?> type, Command command) throws ReflectiveOperationException {
         boolean status = command.name.equals("status");
         boolean switching = command.isSwitch();
+        String device = (String) Class.forName("android.os.Build").getField("DEVICE").get(null);
+        String version = (String) Class.forName("android.os.Build$VERSION").getField("INCREMENTAL").get(null);
+        supportedBuild = "stone".equals(device) && "V816.0.12.0.ULUMIXM".equals(version);
+        if (!status && !supportedBuild) {
+            throw new UnsupportedOperationException("unverified MiSound protocol on " + device + " " + version);
+        }
+        boolean details = status && supportedBuild;
+        boolean gainWrite = command.gains.length != 0;
         // Resolve everything, especially release(), before acquiring a session-0 handle.
         release = type.getMethod("release");
-        control = command.name.equals("get") ? null : type.getMethod("hasControl");
+        control = status || switching || gainWrite || command.scenario != null ? type.getMethod("hasControl") : null;
         enabled = status || switching ? type.getMethod("getEnabled") : null;
-        level = status || switching ? null : type.getMethod("getLevel", int.class);
-        if (switching) {
-            parameter = type.getMethod("setParameter", int.class, int.class);
+        level = details || gainWrite || command.name.equals("get") ? type.getMethod("getLevel", int.class) : null;
+        scenario = details || command.name.equals("scenario") ? type.getMethod("getScenario") : null;
+        if (command.scenario != null) {
+            setter = type.getMethod("setScenario", int.class);
+        } else if (switching) {
+            setter = type.getMethod("setParameter", int.class, int.class);
         } else {
-            parameter = command.gains.length == 0 ? null : type.getMethod("setParameter", int[].class, byte[].class);
-        }
-        if (!status) {
-            String device = (String) Class.forName("android.os.Build").getField("DEVICE").get(null);
-            String version = (String) Class.forName("android.os.Build$VERSION").getField("INCREMENTAL").get(null);
-            if (!"stone".equals(device) || !"V816.0.12.0.ULUMIXM".equals(version)) {
-                throw new UnsupportedOperationException("unverified MiSound protocol on " + device + " " + version);
-            }
+            setter = gainWrite ? type.getMethod("setParameter", int[].class, byte[].class) : null;
         }
         effect = type.getConstructor(int.class, int.class).newInstance(0, 0);
     }
@@ -45,8 +51,16 @@ final class MiSound implements AutoCloseable {
     void setEnabled(boolean value) throws ReflectiveOperationException {
         // Xiaomi's setEnabled also changes AudioFlinger's independent enabled flag.
         checkStatus(
-            (int) parameter.invoke(effect, MISOUND_ENABLE, value ? 1 : 0)
+            (int) setter.invoke(effect, MISOUND_ENABLE, value ? 1 : 0)
         );
+    }
+
+    int scenario() throws ReflectiveOperationException {
+        return (int) scenario.invoke(effect);
+    }
+
+    void setScenario(int id) throws ReflectiveOperationException {
+        setter.invoke(effect, id);
     }
 
     float gain(int band) throws ReflectiveOperationException {
@@ -64,7 +78,7 @@ final class MiSound implements AutoCloseable {
     void write(int band, float gain) throws ReflectiveOperationException {
         // MiSound.setLevel omits the terminator; on stone, even 0.0 then read back as 0.08.
         byte[] data = (Float.toString(gain) + '\0').getBytes(StandardCharsets.US_ASCII);
-        checkStatus((int) parameter.invoke(effect, new int[]{EQ_LEVEL, band}, data));
+        checkStatus((int) setter.invoke(effect, new int[]{EQ_LEVEL, band}, data));
     }
 
     private static void checkStatus(int result) {

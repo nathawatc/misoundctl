@@ -52,20 +52,21 @@ observe() {
 }
 status=$(./misoundctl status)
 echo "$status"
-before=$(./misoundctl get)
-read -ra original <<< "$before"
-[[ ${#original[@]} == 10 ]]
+read_curve() {
+	./misoundctl eq get | awk 'NR > 1 {print $3}' | paste -sd, -
+}
+before=$(read_curve)
 snapshot=$(observe)
-params=$(sed -n '5,$p' <<< "$snapshot")
+params=$(sed -n '6,$p' <<< "$snapshot")
 check() {
-	local actual state
-	actual=$(./misoundctl get) || return 1
+	local actual state expected=${2:-$status}
+	actual=$(read_curve) || return 1
 	[[ $actual == "$1" ]] || {
 		echo "Expected $1; got $actual" >&2
 		return 1
 	}
 	state=$(observe) || return 1
-	diff -u <(printf '%s\nset %s\n%s\n' "${2:-$status}" "$1" "$params") <(echo "$state")
+	diff -u <(printf '%s\n%s\n' "${expected/eqGains: $before/eqGains: $1}" "$params") <(echo "$state")
 }
 check "$before"
 echo "Read-only checks passed: $before"
@@ -81,15 +82,15 @@ if [[ $standby != *'Standby: yes'* || $standby == *'Standby: no'* ]]; then
 fi
 if [[ $1 == --switch ]]; then
 	case $status in
-		*'effectEnabled: true')
+		*'effectEnabled: true'*)
 			restore=(enable)
 			change=disable
-			target=false
+			expected=${status/effectEnabled: true/effectEnabled: false}
 			;;
-		*'effectEnabled: false')
+		*'effectEnabled: false'*)
 			restore=(disable)
 			change=enable
-			target=true
+			expected=${status/effectEnabled: false/effectEnabled: true}
 			;;
 		*)
 			echo 'Unknown effect state' >&2
@@ -98,36 +99,32 @@ if [[ $1 == --switch ]]; then
 	esac
 	echo "Recovery command: ./misoundctl ${restore[*]}"
 	./misoundctl "$change"
-	check "$before" "${status% *} $target"
+	check "$before" "$expected"
 	exit 0
 fi
-echo "Recovery command: ./misoundctl set $before"
-restore=(set "${original[@]}")
-single=("${original[@]}")
-single[1]=-4.82
-[[ ${original[1]} != -4.82 ]] || single[1]=-4.83
-./misoundctl set 1 "${single[1]}"
-check "${single[*]}"
-./misoundctl set -12.01 12.01 -6.09 0.01 -0.05 0.0 -2.2 0.03 0.08 -0.09
-check '-12.01 12.01 -6.09 0.01 -0.05 0.0 -2.2 0.03 0.08 -0.09'
-./misoundctl reset
-check '0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0'
+echo "Recovery command: ./misoundctl eq set $before"
+restore=(eq set "$before")
+curve=-12.01,12.01,-6.09,0.01,-0.05,0.0,-2.2,0.03,0.08,-0.09
+./misoundctl eq set "$curve"
+check "$curve"
+./misoundctl eq reset
+check '0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0'
 if [[ $1 == --manual ]]; then
-	curve=(-0.1 -4.83 -0.3 -0.4 -0.5 -0.6 -0.7 -0.8 -0.9 -1.0)
-	./misoundctl set "${curve[@]}"
-	check "${curve[*]}"
+	curve=-0.1,-4.83,-0.3,-0.4,-0.5,-0.6,-0.7,-0.8,-0.9,-1.0
+	./misoundctl eq set "$curve"
+	check "$curve"
 	for action in 'Restart playback at low volume, then pause' 'Change the audio output' 'Return to the original output' 'Reboot manually, unlock and reconnect ADB'; do
 		read -rp "$action. Press Enter when ready (Ctrl-C to stop and restore). "
 		if [[ $action == 'Change the audio output' ]]; then
 			# Headset and profile parameters can legitimately differ on another route.
-			routed=$(./misoundctl get)
+			routed=$(read_curve)
 			echo "Gains on alternate route: $routed"
 			continue
 		fi
-		check "${curve[*]}"
+		check "$curve"
 		echo "Passed: $action"
 	done
-	[[ $routed == "${curve[*]}" ]] || {
+	[[ $routed == "$curve" ]] || {
 		echo 'Gains differed on alternate route' >&2
 		exit 1
 	}

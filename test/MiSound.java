@@ -6,6 +6,8 @@ public final class MiSound {
     public static float[] gains = new float[10];
     public static int opened, closed, writes, reads, switches, switchResult;
     public static boolean enabled, ignoreSwitch;
+    public static int scenario, scenarioWrites;
+    public static boolean ignoreScenario, rejectScenario;
     public static int loseControlAt = -1, rejectAt = -1, mismatchAt = -1, throwAt = -1;
     public static boolean deny, failRelease, noReadback, collateral;
 
@@ -18,6 +20,14 @@ public final class MiSound {
 
     public boolean hasControl() { return writes != loseControlAt; }
     public boolean getEnabled() { return enabled; }
+
+    public int getScenario() { return scenario; }
+
+    public void setScenario(int id) {
+        scenarioWrites++;
+        if (rejectScenario) throw new UnsupportedOperationException("scenario rejected");
+        if (!ignoreScenario) scenario = id;
+    }
 
     public int setParameter(int key, int value) {
         assert key == 25 && (value == 0 || value == 1);
@@ -42,7 +52,7 @@ public final class MiSound {
         if (band == throwAt) throw new IllegalStateException("vendor failure");
         float value = Float.parseFloat(new String(data, 0, data.length - 1, StandardCharsets.US_ASCII));
         gains[band] = band == mismatchAt ? value + 0.01f : value;
-        if (collateral) gains[9] = 1;
+        if (collateral && band == 9) gains[0] = 1;
         return 0;
     }
 
